@@ -8,6 +8,6 @@ export async function POST(req: Request) {
   }
   const { token, maxAge } = await createToken();
   const res = NextResponse.json({ ok: true });
-  res.cookies.set(COOKIE_NAME, token, { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge });
+  res.cookies.set(COOKIE_NAME, token, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge });
   return res;
 }

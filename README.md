@@ -32,13 +32,19 @@ Un bot rejoint tes réunions Google Meet, Zoom ou Teams à partir du lien et les
 
 Le bot quitte automatiquement la réunion s'il reste seul 5 minutes. Tu peux aussi le faire sortir avec le bouton prévu.
 
-## Développement local
+## Test en local
+
+Prérequis : Node.js 20 ou plus récent.
 
 ```bash
-cp .env.example .env.local   # puis remplis les valeurs
+git clone https://github.com/dryanapp-dev/NOTES-REUNION.git
+cd NOTES-REUNION
+cp .env.example .env.local   # Windows : copy .env.example .env.local
 npm install
 npm run dev
 ```
+
+Dans `.env.local`, remplis seulement `APP_PASSWORD`, `AUTH_SECRET` et `VEXA_API_KEY`. Sans Redis, l'historique est enregistré dans `.data/meetings.json`. Ouvre ensuite http://localhost:3000.
 
 ## Confidentialité
 

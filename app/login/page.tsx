@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { BrandMark } from "../ui";
 
 export default function LoginPage() {
   const [password, setPassword] = useState("");
@@ -17,19 +18,21 @@ export default function LoginPage() {
     });
     setBusy(false);
     if (res.ok) window.location.href = "/";
-    else setError((await res.json().catch(() => ({}))).error || "Erreur");
+    else setError((await res.json().catch(() => ({}))).error || "Connexion impossible");
   }
 
   return (
-    <main style={{ maxWidth: 380, paddingTop: 80 }}>
-      <form className="card" onSubmit={submit}>
+    <main className="gate">
+      <form onSubmit={submit}>
+        <BrandMark />
         <h1>Notes de réunion</h1>
-        <label htmlFor="pw">Mot de passe</label>
-        <input id="pw" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus />
-        {error && <p className="error">{error}</p>}
-        <div className="actions">
-          <button disabled={busy || !password}>{busy ? "Connexion…" : "Se connecter"}</button>
+        <p>Entre ton mot de passe pour accéder à tes transcriptions.</p>
+        <div className="field">
+          <label htmlFor="pw">Mot de passe</label>
+          <input id="pw" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus />
         </div>
+        {error && <p className="error" role="alert">{error}</p>}
+        <button className="btn" disabled={busy || !password}>{busy ? "Connexion…" : "Se connecter"}</button>
       </form>
     </main>
   );

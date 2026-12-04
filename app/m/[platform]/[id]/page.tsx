@@ -1,18 +1,20 @@
 "use client";
-import { use, useCallback, useEffect, useState } from "react";
+import { use, useCallback, useEffect, useRef, useState } from "react";
 import { PLATFORM_LABEL } from "@/lib/meeting-url";
+import { TopBar, logout, speakerColor } from "../../../ui";
 
 interface Segment { speaker?: string | null; text: string; start?: number }
 interface Meeting { title: string; url: string; createdAt: string }
 
-const STATUS_LABEL: Record<string, string> = {
-  requested: "Bot demandé",
-  joining: "Le bot rejoint la réunion…",
-  awaiting_admission: "En attente d'admission : accepte le bot dans la réunion",
-  active: "Bot présent, transcription en cours",
-  stopping: "Le bot quitte la réunion…",
-  completed: "Réunion terminée",
-  failed: "Échec du bot",
+type Tone = "live" | "wait" | "done" | "fail" | "idle";
+const STATUS: Record<string, { tone: Tone; title: string; help?: string }> = {
+  requested: { tone: "wait", title: "Bot en route", help: "Il rejoint la réunion d'ici une à deux minutes." },
+  joining: { tone: "wait", title: "Le bot rejoint la réunion", help: "Garde la réunion ouverte." },
+  awaiting_admission: { tone: "wait", title: "Le bot attend dans la salle d'attente", help: "Clique sur « Admettre » dans ta réunion pour le laisser entrer." },
+  active: { tone: "live", title: "Transcription en direct", help: "Le texte s'ajoute ci-dessous toutes les 10 secondes." },
+  stopping: { tone: "wait", title: "Le bot quitte la réunion" },
+  completed: { tone: "done", title: "Réunion terminée", help: "La transcription est complète." },
+  failed: { tone: "fail", title: "Le bot n'a pas pu rejoindre la réunion", help: "Vérifie que la réunion est ouverte et que tu y es présent, puis renvoie le bot depuis l'accueil." },
 };
 const LIVE = ["requested", "joining", "awaiting_admission", "active", "stopping"];
 
@@ -33,12 +35,13 @@ export default function MeetingPage({ params }: { params: Promise<{ platform: st
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const endRef = useRef<HTMLDivElement>(null);
+  const prevCount = useRef(0);
 
   const loadTranscript = useCallback(async () => {
     const d = await fetch(`${base}/transcript`).then((r) => r.json()).catch(() => null);
     if (!d) return;
-    if (d.error && !d.segments?.length) setError(d.error);
-    else setError("");
+    setError(d.error && !d.segments?.length ? d.error : "");
     setSegments(d.segments || []);
     setStatus(d.status);
   }, [base]);
@@ -48,13 +51,21 @@ export default function MeetingPage({ params }: { params: Promise<{ platform: st
     loadTranscript();
   }, [base, loadTranscript]);
 
-  // Rafraîchit toutes les 10 s tant que le bot est en réunion.
   const live = status == null || LIVE.includes(status);
   useEffect(() => {
     if (!live) return;
     const t = setInterval(loadTranscript, 10000);
     return () => clearInterval(t);
   }, [live, loadTranscript]);
+
+  // Suit le texte qui arrive, seulement si l'utilisateur est déjà en bas de page.
+  useEffect(() => {
+    if (status === "active" && segments.length > prevCount.current && prevCount.current > 0) {
+      const nearBottom = window.innerHeight + window.scrollY > document.body.scrollHeight - 240;
+      if (nearBottom) endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    }
+    prevCount.current = segments.length;
+  }, [segments.length, status]);
 
   async function stop() {
     setBusy(true);
@@ -64,9 +75,11 @@ export default function MeetingPage({ params }: { params: Promise<{ platform: st
   }
 
   const title = meeting?.title || "Réunion";
-  const date = meeting ? new Date(meeting.createdAt).toLocaleString("fr-FR") : "";
+  const date = meeting
+    ? new Date(meeting.createdAt).toLocaleString("fr-FR", { dateStyle: "long", timeStyle: "short" })
+    : "";
   const fullText =
-    `# ${title}\n${PLATFORM_LABEL[platform] || platform}${date ? ` · ${date}` : ""}\n\n` +
+    `# ${title}\n${PLATFORM_LABEL[platform] || platform}${date ? `, ${date}` : ""}\n\n` +
     segments.map((s) => `[${fmt(s.start)}] ${s.speaker || "Intervenant"} : ${s.text}`).join("\n");
   const slug = title.replace(/[^\p{L}\p{N} _-]/gu, "").trim().replace(/\s+/g, "_") || "reunion";
 
@@ -85,42 +98,77 @@ export default function MeetingPage({ params }: { params: Promise<{ platform: st
     URL.revokeObjectURL(a.href);
   }
 
+  const st = status
+    ? STATUS[status] ?? { tone: "idle" as Tone, title: `Statut : ${status}` }
+    : { tone: "idle" as Tone, title: "Vérification du statut du bot…" };
+
   return (
-    <main>
-      <header className="top">
-        <div>
-          <a href="/">← Réunions</a>
+    <>
+      <TopBar onLogout={logout} />
+      <main className="wrap">
+        <a className="back" href="/">← Toutes les réunions</a>
+        <header className="m-head">
           <h1>{title}</h1>
-          <span className="muted">
-            {PLATFORM_LABEL[platform] || platform} · {id}
-            {date && ` · ${date}`}
-          </span>
-        </div>
-      </header>
+          <div className="m-sub">
+            <span className="log-plat">
+              <i className={`plat plat-${platform}`} />
+              {PLATFORM_LABEL[platform] || platform}
+            </span>
+            {date && <span>{date}</span>}
+          </div>
+        </header>
 
-      <div className="card">
-        <strong>{status ? STATUS_LABEL[status] || status : "Statut en cours de vérification…"}</strong>
-        {error && <p className="error">{error}</p>}
-        <div className="actions">
-          <button onClick={copy} disabled={!segments.length}>{copied ? "Copié ✓" : "Copier la transcription"}</button>
-          <button className="ghost" onClick={download} disabled={!segments.length}>Télécharger (.md)</button>
-          {live && <button className="danger" onClick={stop} disabled={busy}>Faire quitter le bot</button>}
+        <div className={`signal signal-${st.tone}`} role="status">
+          <span className="dot" aria-hidden="true" />
+          <div>
+            <strong>{st.title}</strong>
+            {st.help && <p>{st.help}</p>}
+            {error && <p className="error" style={{ margin: "6px 0 0" }}>{error}</p>}
+          </div>
         </div>
-      </div>
 
-      <div className="card">
-        <h2>Transcription ({segments.length})</h2>
-        {!segments.length && <p className="muted">Aucun texte pour l'instant. La transcription apparaît ici en direct.</p>}
-        <div className="transcript">
-          {segments.map((s, i) => (
-            <div className="seg" key={i}>
-              <time>{fmt(s.start)}</time>
-              <b>{s.speaker || "Intervenant"}</b>
-              {s.text}
+        <section className="script" aria-label="Transcription">
+          {!segments.length ? (
+            <div className="script-empty">
+              <strong>Pas encore de texte</strong>
+              Les interventions s'afficheront ici dès que le bot sera dans la réunion.
             </div>
-          ))}
+          ) : (
+            segments.map((s, i) => {
+              const name = s.speaker || "Intervenant";
+              return (
+                <div className="line" key={i}>
+                  <time>{fmt(s.start)}</time>
+                  <div>
+                    <div className="who">
+                      <i style={{ background: speakerColor(name) }} />
+                      {name}
+                    </div>
+                    <p className="said">{s.text}</p>
+                  </div>
+                </div>
+              );
+            })
+          )}
+          <div ref={endRef} />
+        </section>
+
+        <div className="tray">
+          <button className="btn" onClick={copy} disabled={!segments.length}>
+            {copied ? "Transcription copiée" : "Copier la transcription"}
+          </button>
+          <button className="btn btn-quiet" onClick={download} disabled={!segments.length}>
+            Télécharger (.md)
+          </button>
+          <span className="spacer" />
+          {!!segments.length && <span className="count">{segments.length} interventions</span>}
+          {live && status !== null && (
+            <button className="btn btn-stop" onClick={stop} disabled={busy}>
+              {busy ? "Sortie en cours…" : "Faire quitter le bot"}
+            </button>
+          )}
         </div>
-      </div>
-    </main>
+      </main>
+    </>
   );
 }

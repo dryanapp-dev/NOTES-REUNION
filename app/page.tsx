@@ -8,7 +8,6 @@ interface Item {
   nativeId: string;
   title: string;
   createdAt: string;
-  hasSummary: boolean;
 }
 
 export default function Home() {
@@ -97,7 +96,6 @@ export default function Home() {
                   {PLATFORM_LABEL[m.platform] || m.platform} · {new Date(m.createdAt).toLocaleString("fr-FR")}
                 </span>
               </span>
-              <span className={`badge ${m.hasSummary ? "ok" : ""}`}>{m.hasSummary ? "Compte rendu" : "Transcription"}</span>
             </a>
           ))}
         </div>

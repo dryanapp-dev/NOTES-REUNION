@@ -8,8 +8,6 @@ export interface MeetingRecord {
   title: string;
   language: string;
   createdAt: string;
-  summary?: string;
-  summaryAt?: string;
 }
 
 let client: Redis | null = null;
